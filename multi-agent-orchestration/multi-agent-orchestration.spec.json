@@ -1,0 +1,882 @@
+{
+  "schema": "visualize.spec/1",
+  "schemaVersion": "1.0",
+  "id": "multi-agent-orchestration",
+  "title": "多智能体编排：从流水线到主管调度",
+  "about": "一步步拆解多智能体编排的四种核心拓扑与评估闭环，实时调节智能体数量、耗时与评估轮次，观察延迟与调用开销的变化。",
+  "intent": "explain",
+  "domain": "general",
+  "engine": "A",
+  "mode": "studio",
+  "requiredCapabilities": [
+    "expressions-v1",
+    "visual-plan-v1",
+    "custom-scene-v1",
+    "what-ifs-v1",
+    "comparisons-v1",
+    "session-v1",
+    "evidence-v2",
+    "conditional-readouts-v1"
+  ],
+  "mechanism": {
+    "source": "用户任务输入",
+    "path": "编排拓扑（顺序、并行、路由接力、主管调度）与评估闭环",
+    "effect": "端到端延迟、调用次数与输出质量的变化",
+    "control": "编排模式、智能体数量、单步耗时与评估轮次"
+  },
+  "visual": {
+    "shortTitle": "多智能体编排",
+    "question": "把多智能体编排拆成一步步讲解序列，带字幕讲，并让我能动手调参数，每步附上资料来源",
+    "view": "scene",
+    "strategy": "structural",
+    "why": "多智能体编排是抽象的控制流与数据流拓扑，适合用 2D 概念仪器舞台（Engine C）展示节点、有向管道与执行序列轨，并与参数调节联动。",
+    "alternatives": [
+      {
+        "strategy": "mathematical",
+        "reason": "纯公式曲线只能看到延迟和调用数变化，无法直观看出串行阻塞、并行扇出与评估回环的结构差异。"
+      }
+    ],
+    "scene": {
+      "cameras": [
+        "hero",
+        "overview",
+        "topology",
+        "eval_loop"
+      ],
+      "reads": [
+        "pattern",
+        "workers",
+        "stepLatency",
+        "criticRounds",
+        "failureMode",
+        "totalCalls",
+        "totalLatency",
+        "qualityScore"
+      ]
+    },
+    "experiment": {
+      "control": "pattern",
+      "observe": "totalLatency"
+    }
+  },
+  "entities": [
+    {
+      "id": "input_node",
+      "kind": "stage",
+      "label": "任务输入",
+      "description": "接收用户请求并进入编排拓扑。"
+    },
+    {
+      "id": "coord_node",
+      "kind": "stage",
+      "label": "编排器 / 路由器",
+      "description": "根据模式负责并行扇出、意图路由或动态任务拆解与综合。"
+    },
+    {
+      "id": "worker_0",
+      "kind": "stage",
+      "label": "专业智能体 1",
+      "description": "承担子任务或特定领域处理的智能体节点。"
+    },
+    {
+      "id": "worker_1",
+      "kind": "stage",
+      "label": "专业智能体 2",
+      "description": "承担后续阶段、并行分支或接力处理的智能体节点。"
+    },
+    {
+      "id": "eval_node",
+      "kind": "stage",
+      "label": "评估器（Evaluator）",
+      "description": "按明确标准审校生成结果，并决定是否退回修改。"
+    },
+    {
+      "id": "output_node",
+      "kind": "stage",
+      "label": "聚合输出",
+      "description": "汇总各智能体产出并交付最终结果。"
+    },
+    {
+      "id": "exec_rail",
+      "kind": "stage",
+      "label": "执行阶段轨",
+      "description": "按阶段展示规划、执行、评估与总调用开销。"
+    }
+  ],
+  "relationships": [
+    {
+      "from": "input_node",
+      "to": "coord_node",
+      "kind": "flows-to",
+      "label": "任务进入编排层"
+    },
+    {
+      "from": "coord_node",
+      "to": "worker_0",
+      "kind": "flows-to",
+      "label": "分发或路由子任务"
+    },
+    {
+      "from": "eval_node",
+      "to": "coord_node",
+      "kind": "validates",
+      "label": "评估未通过时触发优化回环"
+    }
+  ],
+  "parameters": [
+    {
+      "id": "pattern",
+      "label": "编排模式 (1顺序 2并行 3路由 4主管)",
+      "min": 1,
+      "max": 4,
+      "step": 1,
+      "default": 1,
+      "unit": ""
+    },
+    {
+      "id": "workers",
+      "label": "智能体数量",
+      "min": 2,
+      "max": 5,
+      "step": 1,
+      "default": 3,
+      "unit": "个"
+    },
+    {
+      "id": "stepLatency",
+      "label": "单节点平均耗时",
+      "min": 1,
+      "max": 5,
+      "step": 1,
+      "default": 2,
+      "unit": "s"
+    },
+    {
+      "id": "criticRounds",
+      "label": "评估-优化轮次",
+      "min": 0,
+      "max": 3,
+      "step": 1,
+      "default": 0,
+      "unit": "轮"
+    },
+    {
+      "id": "failureMode",
+      "label": "节点故障模拟",
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "default": 0,
+      "unit": "",
+      "control": "toggle"
+    }
+  ],
+  "model": {
+    "id": "ai/multi-agent-orchestration",
+    "version": "1.0.0",
+    "limits": [
+      "教学模型以统一单步耗时与固定 Token 单价估算趋势，不包含真实网络抖动、上下文长度膨胀与工具失败重试。"
+    ],
+    "assumptions": [
+      "教学仿真模型假设每个专业智能体单次调用平均耗时相同（stepLatency 秒），每次调用平均消耗 1.2k tokens（示例基准值）。",
+      "并行分发（模式 2）由各分支同时执行后经 1 次聚合完成；主管调度（模式 4）包含 1 次规划、1 轮并行执行与 1 次综合。",
+      "评估-优化闭环每增加 1 轮，会增加 1 次评估器调用与 1 次生成器修订调用。"
+    ],
+    "equations": [
+      {
+        "id": "baseCalls",
+        "label": "基础调用次数",
+        "unit": "次",
+        "readout": false,
+        "expr": "pattern == 1 ? workers : (pattern == 2 ? workers + 1 : (pattern == 3 ? 3 : workers + 2))"
+      },
+      {
+        "id": "baseLatency",
+        "label": "基础端到端延迟",
+        "unit": "s",
+        "readout": false,
+        "expr": "pattern == 1 ? workers * stepLatency : (pattern == 2 ? stepLatency * 1.5 : (pattern == 3 ? 3 * stepLatency : 3 * stepLatency))"
+      },
+      {
+        "id": "totalCalls",
+        "label": "总模型调用次数",
+        "unit": "次",
+        "readout": true,
+        "expr": "baseCalls + criticRounds * 2"
+      },
+      {
+        "id": "totalLatency",
+        "label": "预计总延迟",
+        "unit": "s",
+        "readout": true,
+        "expr": "baseLatency + criticRounds * 2 * stepLatency"
+      },
+      {
+        "id": "tokenCostK",
+        "label": "估算 Token 消耗",
+        "unit": "k",
+        "readout": true,
+        "expr": "totalCalls * 1.2"
+      },
+      {
+        "id": "rawQuality",
+        "label": "质量分（未截断）",
+        "unit": "",
+        "readout": false,
+        "expr": "68 + min(workers, 4) * 6 + criticRounds * 8 - failureMode * 30"
+      },
+      {
+        "id": "qualityScore",
+        "label": "综合输出质量（示例指标）",
+        "unit": "分",
+        "readout": true,
+        "expr": "min(98, max(20, rawQuality))"
+      },
+      {
+        "id": "seqLatency",
+        "label": "顺序模式对比延迟",
+        "unit": "s",
+        "readout": false,
+        "expr": "workers * stepLatency"
+      },
+      {
+        "id": "parallelLatency",
+        "label": "并行模式对比延迟",
+        "unit": "s",
+        "readout": false,
+        "expr": "stepLatency * 1.5"
+      },
+      {
+        "id": "seqCalls",
+        "label": "顺序模式对比调用",
+        "unit": "次",
+        "readout": false,
+        "expr": "workers"
+      },
+      {
+        "id": "parallelCalls",
+        "label": "并行模式对比调用",
+        "unit": "次",
+        "readout": false,
+        "expr": "workers + 1"
+      }
+    ]
+  },
+  "variants": [
+    {
+      "name": "sequential",
+      "label": "顺序流水线",
+      "defaults": {
+        "pattern": 1,
+        "workers": 3,
+        "stepLatency": 2,
+        "criticRounds": 0,
+        "failureMode": 0
+      }
+    },
+    {
+      "name": "concurrent",
+      "label": "并行分发",
+      "defaults": {
+        "pattern": 2,
+        "workers": 4,
+        "stepLatency": 2,
+        "criticRounds": 0,
+        "failureMode": 0
+      }
+    },
+    {
+      "name": "handoff",
+      "label": "路由接力",
+      "defaults": {
+        "pattern": 3,
+        "workers": 4,
+        "stepLatency": 2,
+        "criticRounds": 0,
+        "failureMode": 0
+      }
+    },
+    {
+      "name": "supervisor_base",
+      "label": "主管调度",
+      "defaults": {
+        "pattern": 4,
+        "workers": 3,
+        "stepLatency": 2,
+        "criticRounds": 0,
+        "failureMode": 0
+      }
+    },
+    {
+      "name": "supervisor",
+      "label": "主管调度+评估",
+      "defaults": {
+        "pattern": 4,
+        "workers": 3,
+        "stepLatency": 2,
+        "criticRounds": 2,
+        "failureMode": 0
+      }
+    },
+    {
+      "name": "balanced",
+      "label": "并行+1轮评估",
+      "defaults": {
+        "pattern": 2,
+        "workers": 4,
+        "stepLatency": 2,
+        "criticRounds": 1,
+        "failureMode": 0
+      }
+    },
+    {
+      "name": "fault",
+      "label": "节点故障",
+      "defaults": {
+        "pattern": 1,
+        "workers": 3,
+        "stepLatency": 2,
+        "criticRounds": 0,
+        "failureMode": 1
+      }
+    }
+  ],
+  "whatIfs": [
+    {
+      "id": "fault",
+      "question": "如果中间某个智能体节点失败会怎样？",
+      "asks": [
+        "如果某个节点失败",
+        "智能体报错怎么办",
+        "流水线中断"
+      ],
+      "set": {
+        "failureMode": 1
+      },
+      "variant": "fault",
+      "chain": [
+        {
+          "observe": "rawQuality",
+          "part": "worker_1",
+          "moves": "down",
+          "text": "2 号智能体节点发生异常，在顺序流水线中无法把有效结果传给下游。"
+        },
+        {
+          "observe": "qualityScore",
+          "part": "output_node",
+          "moves": "down",
+          "text": "下游节点被迫等待或中断，整体输出质量骤降。"
+        }
+      ]
+    }
+  ],
+  "comparisons": [
+    {
+      "id": "parallel-vs-seq",
+      "question": "并行分发和顺序流水线差在哪里？",
+      "asks": [
+        "并行和顺序有什么区别",
+        "为什么不全部用并行"
+      ],
+      "set": {
+        "pattern": 2,
+        "workers": 4
+      },
+      "variant": "concurrent",
+      "camera": "topology",
+      "callouts": [
+        {
+          "target": "coord_node",
+          "label": "并行扇出降低延迟，但需要聚合节点",
+          "place": "top"
+        }
+      ],
+      "a": "并行分发",
+      "b": "顺序流水线",
+      "rows": [
+        {
+          "label": "端到端延迟",
+          "a": "parallelLatency",
+          "b": "seqLatency",
+          "wins": "a",
+          "better": "low",
+          "text": "子任务相互独立时，并行只需 1.5 个节点周期即可完成。"
+        },
+        {
+          "label": "模型调用次数",
+          "a": "parallelCalls",
+          "b": "seqCalls",
+          "wins": "b",
+          "better": "low",
+          "text": "并行分发需要额外 1 次聚合调用来汇总各分支结果。"
+        }
+      ],
+      "verdicts": [
+        {
+          "text": "当子任务相互独立时优先用并行分发换取低延迟；当存在前后强依赖时，必须用顺序流水线保证上下文传递。"
+        }
+      ]
+    }
+  ],
+  "learningLoop": {
+    "observe": "当前为顺序流水线（3 个智能体，单步 2 秒），总延迟为 6 秒，共 3 次调用。",
+    "predict": "如果把编排模式切换为并行分发（pattern = 2）并启用 4 个智能体，总延迟会怎么变？",
+    "predictChoice": {
+      "prompt": "4 个智能体并行分发（单步 2 秒、无评估轮次），预计总延迟是多少？",
+      "options": [
+        "8 秒（4 个智能体串行相加）",
+        "3 秒（并行执行 + 聚合阶段）",
+        "12 秒（需要 6 轮循环）"
+      ],
+      "correctIndex": 1,
+      "explanation": "并行执行让 4 个智能体同时运行（仅耗时 1 个节点周期 2 秒），再加上聚合阶段（1 秒），总延迟约为 3 秒。",
+      "whyNot": [
+        "8 秒是顺序流水线串行累加的结果，并行模式会让 4 个分支同时运行。",
+        null,
+        "只有开启多轮评估-优化闭环时，延迟才会成倍增加。"
+      ]
+    },
+    "manipulate": "打开下方调参面板，尝试调整【编排模式】、【智能体数量】与【评估-优化轮次】，看看如何把总延迟控制在 7 秒以内且质量达到 98 分。",
+    "discover": "并行或主管模式能压低单轮延迟，但增加评估轮次会线性放大延迟与 Token 成本，必须在质量与开销之间取舍。",
+    "explain": "并发扇出让独立子任务同时执行以压缩耗时，而评估闭环则用额外的往返调用换取输出质量。",
+    "test": "在调参面板中组合编排模式、智能体数量与评估轮次，达标后验证结果。",
+    "transfer": "把同样的权衡思路迁移到主管调度+评估闭环：动态拆解加 2 轮校验会使调用升至 9 次、延迟升至 14 秒。"
+  },
+  "learningChecks": {
+    "version": 1,
+    "stages": {
+      "observe": "seq_base",
+      "predict": "parallel_four",
+      "manipulate": "balanced_tune",
+      "discover": "balanced_tune",
+      "explain": "balanced_tune",
+      "test": "balanced_tune",
+      "transfer": "supervisor_eval"
+    },
+    "scenarios": [
+      {
+        "id": "seq_base",
+        "step": "第一步：顺序流水线（Sequential / Prompt Chaining）",
+        "preset": "sequential",
+        "checks": [
+          { "field": "totalCalls", "eq": 3, "unit": "次" },
+          { "field": "totalLatency", "eq": 6, "unit": "s" }
+        ]
+      },
+      {
+        "id": "parallel_four",
+        "step": "第二步：并行分发（Concurrent / Parallelization）",
+        "preset": "concurrent",
+        "choiceChecks": [
+          "totalLatency == 8",
+          "totalLatency == 3",
+          "totalLatency == 12"
+        ],
+        "checks": [
+          { "field": "totalCalls", "eq": 5, "unit": "次" },
+          { "field": "totalLatency", "eq": 3, "unit": "s" }
+        ]
+      },
+      {
+        "id": "supervisor_eval",
+        "step": "第五步：评估-优化闭环（Evaluator-Optimizer）",
+        "preset": "supervisor",
+        "checks": [
+          { "field": "totalCalls", "eq": 9, "unit": "次" },
+          { "field": "totalLatency", "eq": 14, "unit": "s" }
+        ]
+      },
+      {
+        "id": "balanced_tune",
+        "step": "第六步：动手调参，权衡延迟与质量",
+        "params": {
+          "pattern": 2,
+          "workers": 4,
+          "stepLatency": 2,
+          "criticRounds": 1,
+          "failureMode": 0
+        },
+        "accepted": true,
+        "checks": [
+          { "field": "qualityScore", "eq": 98, "unit": "分" },
+          { "field": "totalLatency", "eq": 7, "unit": "s" }
+        ]
+      },
+      {
+        "id": "balanced_fail",
+        "step": "第六步：动手调参，权衡延迟与质量",
+        "params": {
+          "pattern": 1,
+          "workers": 4,
+          "stepLatency": 2,
+          "criticRounds": 1,
+          "failureMode": 0
+        },
+        "accepted": false,
+        "checks": [
+          { "field": "qualityScore", "eq": 98, "unit": "分" },
+          { "field": "totalLatency", "eq": 12, "unit": "s" }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "tab": "顺序流水线",
+      "title": "第一步：顺序流水线（Sequential / Prompt Chaining）",
+      "narration": "多智能体编排最基础的形式是顺序流水线。任务按固定顺序流过多个专业智能体，上一个节点的输出直接作为下一个节点的输入，用更高的端到端延迟换取每一步的可控精度。",
+      "camera": { "preset": "overview", "zoom": 1 },
+      "variant": "sequential",
+      "focus": ["worker_0", "worker_1"],
+      "callouts": [
+        { "target": "worker_1", "label": "前一步输出即下一步输入", "place": "top" }
+      ],
+      "cues": [
+        { "say": "顺序流水线", "part": "worker_0" },
+        { "say": "下一个节点的输入", "part": "worker_1" },
+        { "say": "可控精度", "part": "output_node" }
+      ]
+    },
+    {
+      "tab": "并行分发",
+      "title": "第二步：并行分发（Concurrent / Parallelization）",
+      "narration": "当任务可以拆成互不依赖的子问题时，并行分发让多个智能体同时工作，最后再聚合结果。4 个智能体并行执行只需约 3 秒，但总调用次数会增加到 5 次。",
+      "camera": { "preset": "topology", "zoom": 1.04 },
+      "variant": "concurrent",
+      "focus": ["coord_node"],
+      "callouts": [
+        { "target": "coord_node", "label": "同时扇出 4 路并聚合", "place": "top" }
+      ],
+      "cues": [
+        { "say": "并行分发", "part": "coord_node" },
+        { "say": "同时工作", "part": "worker_0" },
+        { "say": "聚合结果", "part": "output_node" }
+      ]
+    },
+    {
+      "tab": "路由接力",
+      "title": "第三步：动态路由与接力（Routing & Handoff）",
+      "narration": "并非所有任务都需要全部智能体参与。在路由与接力模式中，前置节点先识别意图并把上下文交接给最合适的专家，其余节点保持待命，避免无效调用。",
+      "camera": { "preset": "topology", "zoom": 1.04 },
+      "variant": "handoff",
+      "focus": ["coord_node", "worker_0", "worker_1"],
+      "callouts": [
+        { "target": "worker_0", "label": "仅激活匹配的专家链路", "place": "top" }
+      ],
+      "cues": [
+        { "say": "路由与接力", "part": "coord_node" },
+        { "say": "交接给最合适的专家", "part": "worker_1" }
+      ]
+    },
+    {
+      "tab": "主管调度",
+      "title": "第四步：主管-执行者调度（Orchestrator-Workers）",
+      "narration": "面对无法预先写死步骤的复杂任务，主管智能体会在运行时动态拆解目标、指派不同工人执行，并在最后汇总结果，兼顾灵活性与结构化控制。",
+      "camera": { "preset": "overview", "zoom": 1 },
+      "variant": "supervisor_base",
+      "focus": ["coord_node"],
+      "callouts": [
+        { "target": "coord_node", "label": "动态拆解任务并综合结果", "place": "top" }
+      ],
+      "cues": [
+        { "say": "主管智能体", "part": "coord_node" },
+        { "say": "指派不同工人", "part": "worker_1" },
+        { "say": "汇总结果", "part": "output_node" }
+      ]
+    },
+    {
+      "tab": "评估优化",
+      "title": "第五步：评估-优化闭环（Evaluator-Optimizer）",
+      "narration": "加入评估器后，系统会在交付前检查产出是否达标，不达标则附带反馈退回重做。开启 2 轮评估能显著提高质量，但延迟也会从 6 秒升至 14 秒，因此必须设置轮次上限。",
+      "camera": { "preset": "eval_loop", "zoom": 1.06 },
+      "variant": "supervisor",
+      "focus": ["eval_node"],
+      "callouts": [
+        { "target": "eval_node", "label": "反馈回环：提质但成倍增加耗时", "place": "bottom" }
+      ],
+      "cues": [
+        { "say": "评估器", "part": "eval_node" },
+        { "say": "退回重做", "part": "coord_node" },
+        { "say": "轮次上限", "part": "exec_rail" }
+      ]
+    },
+    {
+      "tab": "动手调参",
+      "title": "第六步：动手调参，权衡延迟与质量",
+      "narration": "现在轮到你来调参。打开下方的参数面板，试着组合编排模式、智能体数量和评估轮次：把综合质量提升到 90 分以上，同时把总延迟控制在 7 秒以内。",
+      "camera": { "preset": "overview", "zoom": 1 },
+      "variant": "balanced",
+      "focus": ["exec_rail"],
+      "callouts": [
+        { "target": "output_node", "label": "目标：质量 ≥ 90 分 且 延迟 ≤ 7s", "place": "top" }
+      ],
+      "cues": [
+        { "say": "参数面板", "part": "exec_rail" },
+        { "say": "90 分以上", "part": "output_node" }
+      ],
+      "tryOut": {
+        "prompt": "调节参数，使综合输出质量 ≥ 90 分，且预计总延迟 ≤ 7 秒。",
+        "successText": "达成平衡！使用并行分发（4 个智能体、单步 2 秒）配合 1 轮评估优化，质量达到 98 分，延迟仅 7 秒。",
+        "expr": "qualityScore >= 90 && totalLatency <= 7"
+      }
+    }
+  ],
+  "numbers": {
+    "workers": {
+      "chosen": "默认启用 3 个专业智能体，足以展示分工流水线与并行差异。"
+    },
+    "stepLatency": {
+      "chosen": "默认单节点耗时设为 2 秒，便于心算不同拓扑的延迟倍增关系。"
+    },
+    "concurrent.workers": {
+      "chosen": "并行分发预设启用 4 个智能体，以突出并发扇出对延迟的压缩效果。"
+    },
+    "supervisor.criticRounds": {
+      "chosen": "主管调度+评估预设开启 2 轮评估闭环，展示迭代提质与耗时上升的权衡。"
+    },
+    "handoff.workers": {
+      "chosen": "路由接力预设启用 4 个候选智能体，演示只激活其中 2 个而其余待命。"
+    },
+    "balanced.workers": {
+      "chosen": "平衡预设启用 4 个智能体，兼顾分工质量与并行速度。"
+    },
+    "balanced.criticRounds": {
+      "chosen": "平衡预设开启 1 轮评估优化，以最小额外延迟达到 98 分质量。"
+    },
+    "1.5": {
+      "chosen": "示例模型中将并行聚合阶段设为 0.5 个节点耗时，故并行基础延迟为 1.5 × stepLatency。",
+      "in": ["baseLatency", "parallelLatency"]
+    },
+    "1.2": {
+      "chosen": "示例基准值：假设每次智能体模型调用平均消耗 1.2k tokens。",
+      "in": ["tokenCostK"]
+    },
+    "3": {
+      "chosen": "路由接力模式在示例模型中固定按 3 跳（分诊路由 + 2 位专家）估算基础开销。",
+      "in": ["baseCalls", "baseLatency"]
+    },
+    "68": {
+      "chosen": "示例质量分基准起点（满分 98，最低 20），用于直观体现分工与评估轮次带来的趋势变化。",
+      "in": ["rawQuality"]
+    },
+    "6": {
+      "chosen": "示例增益系数：每增加 1 个专业智能体（最多计 4 个）质量分增加 6 分。",
+      "in": ["rawQuality"]
+    },
+    "8": {
+      "chosen": "示例增益系数：每增加 1 轮评估-优化闭环，质量分增加 8 分。",
+      "in": ["rawQuality"]
+    },
+    "30": {
+      "chosen": "示例惩罚系数：模拟节点故障时质量分下降 30 分。",
+      "in": ["rawQuality"]
+    },
+    "98": {
+      "chosen": "示例质量分上限设为 98 分，用于避免出现超过 100 分的失真读数。",
+      "in": ["qualityScore"]
+    },
+    "20": {
+      "chosen": "示例质量分下限设为 20 分，用于在严重故障模拟下仍保留可对比的趋势读数。",
+      "in": ["qualityScore"]
+    },
+    "4": {
+      "chosen": "专业化分工增益上限计为 4 个智能体，超过后不再线性叠加基础质量增益。",
+      "in": ["rawQuality"]
+    }
+  },
+  "picture": {
+    "parts": [
+      {
+        "part": "coord_node",
+        "shows": "展示并行扇出器、意图路由器或主管 Agent 在拓扑中的中枢位置。",
+        "claims": ["concurrent-pattern", "routing-handoff", "orchestrator-workers"],
+        "simplified": "实际生产系统中调度器还包含状态持久化与重试队列，此处简化为单一控制节点。"
+      },
+      {
+        "part": "worker_0",
+        "shows": "以陶瓷方块节点展示专业智能体在串行、并行或接力中的连接。",
+        "claims": ["sequential-chain", "concurrent-pattern", "routing-handoff"],
+        "simplified": "每个智能体内部可能还会调用多个外部工具，此处抽象为单个执行节点。"
+      },
+      {
+        "part": "eval_node",
+        "shows": "展示评估器节点及其向前端回传修改意见的反馈弧线。",
+        "claims": ["evaluator-loop"],
+        "simplified": "评估标准与最大轮次在真实代码中通过确定性状态机约束。"
+      },
+      {
+        "part": "exec_rail",
+        "shows": "底部执行轨按阶段展示规划、执行、评估、调用总次数与交付耗时。",
+        "claims": ["sequential-chain", "concurrent-pattern"],
+        "simplified": "将多轮异步调用压缩为 5 个固定阶段的节奏概览。"
+      }
+    ]
+  },
+  "evidence": {
+    "trace": {
+      "checked": {
+        "step.0.labels": "5f50975cb74c.f0495d",
+        "step.0.narration": "5f50975cb74c.96d5e2",
+        "step.1.labels": "0f790572b4b3.c3830e",
+        "step.1.narration": "7ab16ed65a70.484e78",
+        "step.2.labels": "86f44268405c.694a31",
+        "step.2.narration": "86f44268405c.d13599",
+        "step.3.labels": "dee4d0bedbc8.357d02",
+        "step.3.narration": "dee4d0bedbc8.1154f5",
+        "step.4.labels": "49b2ec272827.6178d1",
+        "step.4.narration": "b9fa87ac0316.3a0223",
+        "step.5.labels": "cc23877163a3.589c49",
+        "step.5.narration": "cc23877163a3.30f245",
+        "step.5.prompt": "95215216b357.ad05fd",
+        "step.5.success": "da3485169187.67fbb6",
+        "controls": "ac3f8884b911.3cf1e9",
+        "about": "d1ca5ae599da.c6d4dd",
+        "parts": "28f68df41679.3692f0",
+        "answer.fault": "00ebbe6b1104.025406",
+        "answer.parallel-vs-seq": "75f2a8a7520a.65aa9e",
+        "guide": "b83225be3b08.232b8e"
+      }
+    },
+    "version": 2,
+    "coverage": [
+      {
+        "title": ["sequential-chain"],
+        "narration": ["sequential-chain"],
+        "callout.0": ["sequential-chain"]
+      },
+      {
+        "title": ["concurrent-pattern"],
+        "narration": ["concurrent-pattern"],
+        "callout.0": ["concurrent-pattern"]
+      },
+      {
+        "title": ["routing-handoff"],
+        "narration": ["routing-handoff"],
+        "callout.0": ["routing-handoff"]
+      },
+      {
+        "title": ["orchestrator-workers"],
+        "narration": ["orchestrator-workers"],
+        "callout.0": ["orchestrator-workers"]
+      },
+      {
+        "title": ["evaluator-loop"],
+        "narration": ["evaluator-loop"],
+        "callout.0": ["evaluator-loop"]
+      },
+      {
+        "title": ["tradeoff-challenge"],
+        "narration": ["tradeoff-challenge"],
+        "callout.0": ["tradeoff-challenge"],
+        "prompt": ["tradeoff-challenge"],
+        "success": ["tradeoff-challenge"]
+      }
+    ],
+    "sources": [
+      {
+        "id": "anthropic-agents",
+        "title": "Anthropic Engineering · Building effective agents",
+        "url": "https://www.anthropic.com/engineering/building-effective-agents",
+        "location": "Workflow: Prompt chaining / Routing / Parallelization / Orchestrator-workers / Evaluator-optimizer",
+        "type": "documentation",
+        "publisher": "Anthropic",
+        "why": "Anthropic 官方工程指南，系统定义了五种核心智能体工作流模式及其适用边界。",
+        "accessed": "2026-12-28",
+        "sha256": "f0742ef0429595f296ecbb233c04be74709908efa8ec2a56091f7328e6ec3703",
+        "verified": "c03c9e8ca0da",
+        "recheckBy": "2027-12-28"
+      },
+      {
+        "id": "ms-ai-agents",
+        "title": "Microsoft Azure Architecture Center · AI Agent Orchestration Patterns",
+        "url": "https://learn.microsoft.com/en-us/azure/architecture/ai-ml/guide/ai-agent-design-patterns",
+        "location": "Sequential / Concurrent / Group chat (Maker-checker) / Handoff / Magentic orchestration",
+        "type": "documentation",
+        "publisher": "Microsoft Learn",
+        "why": "微软云架构中心官方设计模式文档，详述顺序、并行、群聊（Maker-Checker）、接力与 Magentic 主管编排。",
+        "accessed": "2026-12-28",
+        "sha256": "e7df0ae92e97999dd190973d277f648d87fe7d0d4aedab5eadbed7e573faaac6",
+        "verified": "f5cf7eda3d1d",
+        "recheckBy": "2027-12-28"
+      }
+    ],
+    "limits": [
+      "页面中的延迟（秒）、Token 消耗与质量分均为教学仿真估算值，用于展示拓扑结构变化对趋势的影响，并非真实模型压测基准。",
+      "真实多智能体系统的延迟还受网络抖动、上下文长度、工具调用与并发配额限制。"
+    ]
+  },
+  "claims": [
+    {
+      "id": "sequential-chain",
+      "kind": "sourced",
+      "steps": [0],
+      "sources": ["anthropic-agents", "ms-ai-agents"],
+      "text": "顺序编排（Prompt Chaining / Sequential）将任务拆分为固定线性步骤，前一个智能体的输出作为下一个的输入，用延迟换取更高准确度。",
+      "basis": "Anthropic 与 Microsoft 官方文档均将顺序链式编排定义为最基础的确定性工作流。",
+      "passages": {
+        "anthropic-agents": "Prompt chaining decomposes a task into a sequence of steps, where each LLM call processes the output of the previous one.",
+        "ms-ai-agents": "The sequential orchestration pattern chains AI agents in a predefined, linear order. Each agent processes the output from the previous agent in the sequence, which creates a pipeline of specialized transformations."
+      }
+    },
+    {
+      "id": "concurrent-pattern",
+      "kind": "sourced",
+      "steps": [1],
+      "sources": ["anthropic-agents", "ms-ai-agents"],
+      "text": "并行编排（Parallelization / Concurrent）让多个智能体同时处理独立子任务或同一任务的不同视角，最后再由程序或聚合节点汇总。",
+      "basis": "独立子任务并发执行可显著缩短端到端等待时间。",
+      "passages": {
+        "anthropic-agents": "LLMs can sometimes work simultaneously on a task and have their outputs aggregated programmatically.",
+        "ms-ai-agents": "The concurrent orchestration pattern runs multiple AI agents simultaneously on the same task. This approach enables each agent to provide independent analysis or processing from its unique perspective or specialization."
+      }
+    },
+    {
+      "id": "routing-handoff",
+      "kind": "sourced",
+      "steps": [2],
+      "sources": ["anthropic-agents", "ms-ai-agents"],
+      "text": "路由与接力（Routing & Handoff）根据输入分类或当前上下文，动态将控制权移交给最合适的专家智能体。",
+      "basis": "通过职责分离避免所有智能体都参与每一次请求。",
+      "passages": {
+        "anthropic-agents": "Routing classifies an input and directs it to a specialized followup task. This workflow allows for separation of concerns, and building more specialized prompts.",
+        "ms-ai-agents": "The handoff orchestration pattern enables dynamic delegation of tasks between specialized agents. Each agent can assess the task at hand and decide whether to handle it directly or transfer it to a more appropriate agent based on the context and requirements."
+      }
+    },
+    {
+      "id": "orchestrator-workers",
+      "kind": "sourced",
+      "steps": [3],
+      "sources": ["anthropic-agents", "ms-ai-agents"],
+      "text": "主管-执行者模式（Orchestrator-Workers / Magentic）由中央主管智能体在运行时动态拆解复杂任务、委派给工人智能体并综合产出。",
+      "basis": "适用于子任务数量与分工无法预先写死的开放式复杂任务。",
+      "passages": {
+        "anthropic-agents": "In the orchestrator-workers workflow, a central LLM dynamically breaks down tasks, delegates them to worker LLMs, and synthesizes their results.",
+        "ms-ai-agents": "The task list is dynamically built and refined as part of the workflow through collaboration between specialized agents and a magentic manager agent."
+      }
+    },
+    {
+      "id": "evaluator-loop",
+      "kind": "sourced",
+      "steps": [4],
+      "sources": ["anthropic-agents", "ms-ai-agents"],
+      "text": "评估-优化闭环（Evaluator-Optimizer / Maker-Checker）由生成与评估两个角色循环迭代，必须设置迭代上限以防无限循环。",
+      "basis": "Anthropic 提出 Evaluator-Optimizer，Microsoft 将同类结构称为 Maker-Checker loop。",
+      "passages": {
+        "anthropic-agents": "In the evaluator-optimizer workflow, one LLM call generates a response while another provides evaluation and feedback in a loop.",
+        "ms-ai-agents": "The maker-checker loop is a specific type of group chat orchestration in which one agent,"
+      }
+    },
+    {
+      "id": "tradeoff-challenge",
+      "kind": "simulated",
+      "steps": [5],
+      "when": "success",
+      "text": "在并行分发（4 个智能体、单步 2 秒）并配合 1 轮评估优化时，示例模型综合质量可达 98 分，预计总延迟为 7 秒。",
+      "basis": "baseLatency = 2 * 1.5 = 3s，加上 1 轮评估 4s 共 7s；qualityScore = min(98, 68 + 24 + 8) = 98。",
+      "checks": [
+        { "field": "qualityScore", "min": 90 },
+        { "field": "totalLatency", "max": 7 }
+      ]
+    }
+  ]
+}
